@@ -120,6 +120,8 @@ pub struct DaySchedule {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PrayerSnapshot {
     pub schedule: DaySchedule,
+    /// Currently active prayer period (the most recent prayer that has already begun).
+    pub current: Prayer,
     pub next: Prayer,
     pub next_time_min: u16,
     pub mins_until: i32,
@@ -333,8 +335,11 @@ pub fn snapshot(schedule: DaySchedule, now_hour: u32, now_min: u32, now_sec: u32
     }
     let arc_progress = ((now_f - ts[0] as f32) / day_span).clamp(0.0, 1.0);
 
+    let current_idx = (next_idx + 4) % 5;
+
     PrayerSnapshot {
         schedule,
+        current: Prayer::ALL[current_idx],
         next: Prayer::ALL[next_idx],
         next_time_min: ts[next_idx],
         mins_until,
@@ -522,11 +527,21 @@ mod tests {
     fn snapshot_and_alerts_work_for_10m_5m_and_now() {
         let sched = DaySchedule { times: [230, 687, 890, 1061, 1135] };
         let snap = snapshot(sched, 11, 22, 0);
+        assert_eq!(snap.current, Prayer::Subuh);
         assert_eq!(snap.next, Prayer::Dzuhur);
         assert_eq!(snap.mins_until, 5);
         assert!(snap.interval_progress > 0.95);
         assert!(snap.arc_progress > 0.45 && snap.arc_progress < 0.55, "arc={}", snap.arc_progress);
         assert!(snap.dot_us[1] > 0.45 && snap.dot_us[1] < 0.55, "dzuhur_u={}", snap.dot_us[1]);
+
+        // Verify active prayer period across all bands of the day.
+        assert_eq!(snapshot(sched, 2, 0, 0).current, Prayer::Isya);
+        assert_eq!(snapshot(sched, 12, 0, 0).current, Prayer::Dzuhur);
+        let ashar = snapshot(sched, 14, 58, 0);
+        assert_eq!(ashar.current, Prayer::Ashar);
+        assert_eq!(ashar.next, Prayer::Maghrib);
+        assert_eq!(snapshot(sched, 18, 0, 0).current, Prayer::Maghrib);
+        assert_eq!(snapshot(sched, 21, 0, 0).current, Prayer::Isya);
 
         assert_eq!(check_alert(sched, 1051, true, true, true), Some((Prayer::Maghrib, AlertKind::Before10)));
         assert_eq!(check_alert(sched, 1056, true, true, true), Some((Prayer::Maghrib, AlertKind::Before5)));

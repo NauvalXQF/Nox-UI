@@ -4008,7 +4008,7 @@ fn prayer_tab(p: &mut Painter, c: &ContainerVisual, f: Frame, full_h: f32, d: &D
     let rw = (f.x0 + f.w - pad - x_right + p.px(4.0)).max(p.px(172.0));
 
     let snap = d.prayer.snap;
-    let active_prayer = snap.just_arrived.unwrap_or(snap.next);
+    let active_prayer = snap.current;
     let accent = active_prayer.accent_rgb();
     let grad_end = active_prayer.grad_end_rgb();
     let accent_soft = lift_for_dark_pill(accent);
@@ -4063,9 +4063,9 @@ fn prayer_tab(p: &mut Painter, c: &ContainerVisual, f: Frame, full_h: f32, d: &D
     let clock_y = name_y + p.px(14.0);
     for (i, pr) in Prayer::ALL.into_iter().enumerate() {
         let cx = x_right + (i as f32 + 0.5) * col_w;
-        let is_next = pr == snap.next;
-        let wgt = if is_next { 700 } else { 500 };
-        let op = if is_next { 1.0 } else { 0.46 };
+        let is_cur = pr == snap.current;
+        let wgt = if is_cur { 700 } else { 500 };
+        let op = if is_cur { 1.0 } else { 0.46 };
         let pr_lbl = pr.name();
         p.text(c, pr_lbl, cx, name_y, 8.8, wgt, WHITE, op, Anchor::Center, col_w + p.px(8.0));
         let t_lbl = format_hhmm(snap.schedule.times[i]);

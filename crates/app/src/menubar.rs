@@ -910,8 +910,12 @@ impl Bar {
             right.push(LItem { id: WIFI, width: icon_w });
         }
         if let Some((pct, _)) = sys::battery() {
-            let extra = if prefs::get().battery_pct == 2 { self.small_w(&format!("{pct}%"), 12.0, BAR_W) + 5.0 * d } else { 0.0 };
-            right.push(LItem { id: BATT, width: 40.0 * d + extra });
+            let w = if prefs::get().battery_pct == 2 {
+                self.small_w(&format!("{pct}%"), 12.0, BAR_W) + 53.0 * d
+            } else {
+                40.0 * d
+            };
+            right.push(LItem { id: BATT, width: w });
         }
         let left_essential: f32 = left.iter().take(4).map(|it| it.width).sum::<f32>() + 12.0 * d;
         let right_total: f32 = right.iter().map(|it| it.width).sum::<f32>() + 12.0 * d;
@@ -1162,17 +1166,20 @@ impl Bar {
                 v
             }
         };
-        let text_w = if mode == 2 { self.small_w(&format!("{pct}%"), 12.0, BAR_W) + 5.0 * d } else { 0.0 };
-        let bx = (x + text_w + (w - text_w - sw as f32) / 2.0).round();
         let by = ((self.h as f32 - sh as f32) / 2.0).round();
         let layer = self.layer.clone();
-        self.sprite(&layer, &surf, bx, by, sw as f32, sh as f32, 1.0);
-        let cy = self.h as f32 / 2.0;
-        match mode {
-            2 => {
-                self.small_text(&format!("{pct}%"), 12.0, BAR_W, rgb, x + text_w / 2.0, cy, 0.95);
-            }
-            _ => {}
+        if mode == 2 {
+            let label = format!("{pct}%");
+            let tw = self.small_w(&label, 12.0, BAR_W);
+            let gap = 6.0 * d;
+            let start_x = x + (w - (tw + gap + sw as f32)) / 2.0;
+            let bx = (start_x + tw + gap).round();
+            let cy = self.h as f32 / 2.0;
+            self.small_text(&label, 12.0, BAR_W, rgb, start_x + tw / 2.0, cy, 0.95);
+            self.sprite(&layer, &surf, bx, by, sw as f32, sh as f32, 1.0);
+        } else {
+            let bx = (x + (w - sw as f32) / 2.0).round();
+            self.sprite(&layer, &surf, bx, by, sw as f32, sh as f32, 1.0);
         }
     }
 
