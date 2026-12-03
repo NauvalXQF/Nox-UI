@@ -231,10 +231,63 @@ if (-not $registered) {
         Write-Host "Mendaftarkan Sparse Package Identity NOX..." -ForegroundColor Cyan
         Write-Host "  Manifest : $manifest" -ForegroundColor DarkGray
         Write-Host "  Folder   : $targetBin" -ForegroundColor DarkGray
-        Stop-NoxProcesses
-        Remove-NoxPackage
-        Add-AppxPackage -Register $manifest -ExternalLocation $targetBin
-        $registered = $true
+        try {
+            Stop-NoxProcesses
+            Remove-NoxPackage
+            $regManifest = $manifest
+            $osBuild = [System.Environment]::OSVersion.Version.Build
+            # Windows 10 (build 19041-21999) requires EntryPoint="Windows.FullTrustApplication"
+            # instead of uap10:RuntimeBehavior="win32App", whereas Windows 11 (22000+) prefers win32App.
+            $convertToCompatManifest = {
+                param([string]$srcManifest, [string]$dstManifest)
+                $raw = Get-Content -Path $srcManifest -Raw -Encoding UTF8
+                $patched = $raw -replace 'uap10:TrustLevel="[^"]*"\s*uap10:RuntimeBehavior="[^"]*"', 'EntryPoint="Windows.FullTrustApplication"'
+                $patched = $patched -replace 'uap10:RuntimeBehavior="[^"]*"\s*uap10:TrustLevel="[^"]*"', 'EntryPoint="Windows.FullTrustApplication"'
+                Set-Content -Path $dstManifest -Value $patched -Encoding UTF8
+            }
+            if ($osBuild -lt 22000) {
+                if ($InstallToAppData) {
+                    & $convertToCompatManifest $manifest $manifest
+                } else {
+                    $compatDir = Join-Path $targetPkgDir "compat"
+                    New-Item -ItemType Directory -Path $compatDir -Force | Out-Null
+                    $regManifest = Join-Path $compatDir "AppxManifest.xml"
+                    & $convertToCompatManifest $manifest $regManifest
+                    if (Test-Path (Join-Path $targetPkgDir "nox.png")) {
+                        Copy-Item (Join-Path $targetPkgDir "nox.png") (Join-Path $compatDir "nox.png") -Force
+                    }
+                }
+            }
+            try {
+                Add-AppxPackage -Register $regManifest -ExternalLocation $targetBin
+                $registered = $true
+            } catch {
+                $errMsg = $_.Exception.Message
+                if ($errMsg -match '0x80080204|EntryPoint') {
+                    Write-Host "Mencoba manifest kompatibilitas Windows 10 (FullTrustApplication)..." -ForegroundColor DarkGray
+                    if ($InstallToAppData) {
+                        & $convertToCompatManifest $manifest $manifest
+                        $regManifest = $manifest
+                    } else {
+                        $compatDir = Join-Path $targetPkgDir "compat"
+                        New-Item -ItemType Directory -Path $compatDir -Force | Out-Null
+                        $regManifest = Join-Path $compatDir "AppxManifest.xml"
+                        & $convertToCompatManifest $manifest $regManifest
+                        if (Test-Path (Join-Path $targetPkgDir "nox.png")) {
+                            Copy-Item (Join-Path $targetPkgDir "nox.png") (Join-Path $compatDir "nox.png") -Force
+                        }
+                    }
+                    Add-AppxPackage -Register $regManifest -ExternalLocation $targetBin
+                    $registered = $true
+                } else {
+                    throw
+                }
+            }
+        } catch {
+            Write-Host ""
+            Write-Host "Peringatan: Registrasi paket WinRT gagal: $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host "NOX tetap akan dijalankan menggunakan Mode Zero-Config (UI Automation)." -ForegroundColor Yellow
+        }
     }
 }
 
